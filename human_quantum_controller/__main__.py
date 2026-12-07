@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Jean-Francois Brisson (Spark AI NLP)
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Run the measured claims: python -m human_quantum_controller."""
+
+from .lab import evaluate_all, repeat_headline, report
+
+
+def main():
+    results = evaluate_all()
+    print(report(results, repeat_headline()))
+
+
+if __name__ == "__main__":
+    main()

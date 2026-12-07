@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Jean-Francois Brisson (Spark AI NLP)
+# SPDX-License-Identifier: AGPL-3.0-only
+cff-version: 1.2.0
+title: Human Quantum Controller — Microtubule + Stars
+message: >-
+  If you use this software, please cite it as below.
+type: software
+authors:
+  - family-names: Brisson
+    given-names: Jean-Francois
+    orcid: https://orcid.org/0009-0000-9778-5374
+    affiliation: Spark AI NLP
+version: 0.1.0
+date-released: 2026-12-07
+license: AGPL-3.0-only
+abstract: >-
+  A human controller on Earth observes a wave state — a
+  superposition on the honeycomb lattice mapped onto a
+  13-protofilament microtubule cylinder — under phase noise and a
+  slow stellar-style drive, and acts by a simple frozen rule
+  (measure visibility, act below a threshold, correct a fixed
+  fraction of the last measured phase error). Classical
+  simulation, stdlib-only Python: the drive degrades honeycomb
+  recall and square mean visibility, the controller gap grows
+  with drive strength, the mirror swaps D and C exactly while
+  leaving visibility untouched, and the helical route costs
+  transmission. Preregistered claims, measured honestly. No claim
+  about consciousness, Orch OR, coherence in a living brain,
+  stars influencing a brain, or a human controlling quantum
+  states; the controller is a rule, not a person or a brain.
+keywords:
+  - controller
+  - superposition
+  - visibility
+  - microtubule
+  - stellar drive
+  - mirror
+  - synthetic
