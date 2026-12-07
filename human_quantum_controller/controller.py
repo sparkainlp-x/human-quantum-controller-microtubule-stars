@@ -14,6 +14,21 @@ measurement, and the world has moved on. It corrects the
 deviation from the DESIGN relative phase, not the design phase
 itself.
 
+The gain is a parameter (kappa, default KAPPA = 0.8, the v0.1.0
+value): run_loop(..., kappa) runs the same lagged loop with a
+different gain, and kappa = 0 is a wiring check (the correction
+is identically zero, so ON must equal OFF exactly).
+
+The no-lag variant lives in run_loop_nolag, a clearly separate
+code path: at each step it measures the CURRENT step's raw
+visibility first, decides from that measurement, and applies
+the correction to the CURRENT step's phases before reporting
+the step's visibility. It uses the same disturbance draws in
+the same order as the lagged loop, so the two variants face
+identical noise and drive step by step and only the timing of
+the correction differs. With control off, both loops return
+identical visibility lists.
+
 Why lag-1 matters, stated before measuring: the drive is slow
 (period 500 steps), so a lag-1 correction tracks it; the phase
 noise is fresh every step, so a lag-1 correction cannot track it
@@ -66,14 +81,24 @@ def design_visibility(paths, lattice=None, tau: float = TAU) -> float:
 
 def run_loop(paths, seed: int, sigma: float, epsilon: float,
              control: bool, lattice=None, steps: int = STEPS,
-             tau: float = TAU) -> dict:
+             tau: float = TAU, kappa: float = KAPPA,
+             lag: bool = True) -> dict:
     """One run of the measure/act loop. Returns mean V, dwell, actions.
 
     paths: [first path, other path] (axial + helical on the
     honeycomb; straight + 1-turn on the square). The drive and the
     correction both act on the other path's phase. The design
     relative phase is the no-disorder phase difference.
+
+    kappa: correction gain (default KAPPA = 0.8, the v0.1.0 value).
+    lag: True runs the lag-1 loop below; False dispatches to the
+    separate within-step loop run_loop_nolag (same disturbances,
+    correction applied in the step it is measured).
     """
+    if not lag:
+        return run_loop_nolag(paths, seed, sigma, epsilon, control,
+                              lattice=lattice, steps=steps, tau=tau,
+                              kappa=kappa)
     amps = base_amplitudes(paths, seed, lattice=lattice, tau=tau)
     a1, a2 = amps[0], amps[1]
     m1, m2 = abs(a1), abs(a2)
@@ -102,10 +127,78 @@ def run_loop(paths, seed: int, sigma: float, epsilon: float,
         if control:
             err = wrap_phase((raw2 - raw1) - design_dphi)
             if decide(v):
-                corr = correction(err)
+                corr = correction(err, kappa)
                 actions += 1
             else:
                 corr = 0.0
+    mean_v = sum(vs) / len(vs)
+    dwell = sum(1 for v in vs if v >= RECALL_V) / len(vs)
+    return {
+        "mean_v": mean_v,
+        "dwell": dwell,
+        "actions": actions,
+        "steps": steps,
+        "vs": vs,
+        "mean_intensity": sum(intensities) / len(intensities),
+        "design_v": design_visibility(paths, lattice=lattice, tau=tau),
+    }
+
+
+def run_loop_nolag(paths, seed: int, sigma: float, epsilon: float,
+                   control: bool, lattice=None, steps: int = STEPS,
+                   tau: float = TAU, kappa: float = KAPPA) -> dict:
+    """One run of the WITHIN-STEP (no-lag) measure/act loop.
+
+    A clearly separate code path from run_loop, not a flag flip
+    inside it. At each step the controller first measures the raw
+    visibility of the CURRENT step (no correction applied yet),
+    decides from that measurement, and then applies the correction
+    to the CURRENT step's phases and reports the corrected
+    visibility for the step. The correction removes kappa of the
+    current step's measured relative-phase error, so it can never
+    push the phase past the design phase: the residual error keeps
+    the sign of the measured error, and the corrected visibility
+    sits between the raw visibility and the design visibility
+    (while the error stays inside the monotonic region around the
+    design phase, which the headline noise and drive satisfy).
+
+    The disturbance draws use the same formula and order as the
+    lagged loop (one rng, seed * 1000 + 7, n1 then n2 each step),
+    so the two variants face identical disturbances step by step;
+    only the timing of the correction differs. With control off,
+    both loops return identical visibility lists.
+    """
+    amps = base_amplitudes(paths, seed, lattice=lattice, tau=tau)
+    a1, a2 = amps[0], amps[1]
+    m1, m2 = abs(a1), abs(a2)
+    ph1_0 = math.atan2(a1.imag, a1.real)
+    ph2_0 = math.atan2(a2.imag, a2.real)
+    design_dphi = ph2_0 - ph1_0
+    rng = random.Random(seed * 1000 + 7)
+    vs: list[float] = []
+    intensities: list[float] = []
+    actions = 0
+    for t in range(steps):
+        n1 = rng.gauss(0.0, sigma)
+        n2 = rng.gauss(0.0, sigma)
+        drive = st.drive_phase(t, epsilon)
+        raw1 = ph1_0 + n1
+        raw2 = ph2_0 + n2 + drive
+        raw_dphi = raw2 - raw1
+        v_pre = abs(m1 * cmath.exp(1j * raw1)
+                    + m2 * cmath.exp(1j * raw2)) / (m1 + m2)
+        corr = 0.0
+        if control:
+            err = wrap_phase(raw_dphi - design_dphi)
+            if decide(v_pre):
+                corr = correction(err, kappa)
+                actions += 1
+        amp1 = m1 * cmath.exp(1j * raw1)
+        amp2 = m2 * cmath.exp(1j * (raw2 - corr))
+        total = amp1 + amp2
+        v = abs(total) / (m1 + m2)
+        vs.append(v)
+        intensities.append(abs(total) ** 2)
     mean_v = sum(vs) / len(vs)
     dwell = sum(1 for v in vs if v >= RECALL_V) / len(vs)
     return {
@@ -146,6 +239,46 @@ def run_null(seed: int, sigma: float = SIGMA_HEADLINE,
         else:
             corr = 0.0
     return {"mean_v": sum(vs) / len(vs), "steps": steps, "vs": vs}
+
+
+def deterministic_correction_case(disturbance: float = -0.5,
+                                  kappa: float = KAPPA) -> dict:
+    """Phase correction of a deterministic disturbance, at any gain.
+
+    Honeycomb axial + helical pair, disturbed by `disturbance`
+    radians on the other path's phase, no disorder. Returns V_raw
+    and V after a correction that removes kappa of the
+    disturbance. At kappa = 1.0 the correction removes the whole
+    disturbance and V_corrected equals the design V exactly; at
+    kappa = 0.8 it reproduces the v0.1.0 deterministic case
+    (V = 0.8528); at kappa = 0.5 the residual error is half the
+    disturbance. Hand-checkable: V = |m1 + m2 * exp(i * dphi)| /
+    (m1 + m2) with m1 = 0.125, m2 = 0.125 * 0.8**2.5, design
+    dphi = -pi/3.
+    """
+    from . import honeycomb as hc
+    from . import microtubule as mt
+
+    ax = mt.axial_path(6)
+    he = mt.helical_path(6)
+    result = sp.superpose([ax, he], HEIGHT, WIDTH, rng=None, lattice=hc)
+    a1, a2 = result["amplitudes"]
+    m1, m2 = abs(a1), abs(a2)
+    design_dphi = math.atan2(a2.imag, a2.real) - math.atan2(a1.imag, a1.real)
+
+    def vis(dphi: float) -> float:
+        return abs(m1 + m2 * cmath.exp(1j * dphi)) / (m1 + m2)
+
+    v_raw = vis(design_dphi + disturbance)
+    v_corrected = vis(design_dphi + (1.0 - kappa) * disturbance)
+    return {
+        "disturbance": disturbance,
+        "kappa": kappa,
+        "design_dphi": design_dphi,
+        "design_v": vis(design_dphi),
+        "v_raw": v_raw,
+        "v_corrected": v_corrected,
+    }
 
 
 def deterministic_mirror_case(disturbance: float = -0.5) -> dict:

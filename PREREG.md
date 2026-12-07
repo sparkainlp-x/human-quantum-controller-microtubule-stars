@@ -257,6 +257,204 @@ any physical Earth/star coupling.
   reproduce the bee v0.1.0/v0.1.1 numbers (V = 0.8767 honeycomb
   pair, 0.709 square pair, T ratio 3.05) — asserted in a test.
 
+## v0.1.1 addendum — gain sweep and no-lag variant
+
+Written BEFORE the v0.1.1 final run. The v0.1.0 text above is
+untouched; claims (1)–(6), their bars and their results stand.
+No new-quantity code has been run on the frozen seeds
+{42, 7, 1234, 2026, 2718} or the repeat seeds
+{43, 8, 1235, 2027, 2719} before this addendum was written; the
+pilot below used seed 99 only.
+
+### Model additions (fixed)
+
+Gain: the controller's correction gain is now a parameter kappa
+(default KAPPA = 0.8, the v0.1.0 value). run_loop(..., kappa)
+runs the same lag-1 loop with a different gain; kappa = 0 is a
+wiring check (the correction is identically zero, so ON must
+equal OFF exactly, visibility list for visibility list).
+
+No-lag variant: run_loop_nolag is a clearly separate code path,
+not a flag flip inside the lagged loop. Its definition, fixed
+here: at each step t it (1) draws the same disturbances as the
+lagged loop would at that step (same rng formula, seed * 1000 +
+7, n1 then n2, same drive delta(t)), (2) measures the RAW
+visibility of the CURRENT step with no correction applied yet,
+(3) decides from that raw visibility (act when V_pre < 0.85),
+(4) if acting, applies a correction of kappa times the CURRENT
+step's measured relative-phase error to the other path's phase,
+and (5) reports the CORRECTED visibility for the step. Dwell in
+both variants counts the reported (post-correction) visibility.
+With control off, the two loops return identical visibility
+lists, because the disturbances are identical and no correction
+is ever applied. The two variants therefore face identical
+disturbances step by step; only the timing of the correction
+differs. No-lag is also run at kappa = 1.0 (in addition to 0.8):
+at kappa = 1.0 a within-step correction removes the whole
+measured error of the acting step.
+
+### Analytic derivations (re-derived from the model, no disorder)
+
+Deterministic correction case (honeycomb axial + helical,
+disturbance -0.5 rad on the other path, a1 = 0.125,
+a2 = 0.125 * 0.8**2.5 = 0.0715542, design relative phase -pi/3,
+design V = 0.8766): V_raw = 0.7402; V after a correction of
+kappa of the disturbance is V(design + (1 - kappa) * (-0.5)):
+kappa = 0.5 gives 0.8137, kappa = 0.8 gives 0.8528 (the v0.1.0
+value), kappa = 1.0 gives 0.8766 exactly (the design value).
+Computed by raw arithmetic, independent of the package helper;
+the test recomputes it the same way.
+
+Why a no-lag acting step cannot overshoot the design value:
+the correction removes kappa of the CURRENT step's error, so
+the residual error keeps the sign of the measured error; while
+the error stays inside the monotonic region around the design
+phase (which the headline noise sigma = 0.1 and drive epsilon
+<= 0.6 satisfy), the corrected visibility sits between the raw
+visibility and the design visibility. The no-lag variant can
+still push the MEAN above design, because it acts only on the
+low-visibility tail: resting steps keep their raw visibility,
+which includes the good tail above design, while acting steps
+are raised toward design. That is the GATING mechanism, present
+in both variants. The LAG mechanism is different: a lagged
+correction is built from the PREVIOUS step's error, whose noise
+component is uncorrelated with the current step's error, so it
+sometimes pushes the phase the wrong way and adds stale noise.
+Which of the two makes the exceedance is what claims (9) and
+(10) test.
+
+### Pilot (seed 99 only)
+
+Pilot seed: 99, as in v0.1.0. The pilot was used ONLY to check
+directions, on seed 99, for the gain sweep and the no-lag
+comparison. Pilot values on seed 99 (sigma = 0.1):
+
+    Lagged gain sweep, honeycomb gap by epsilon:
+      kappa=0.5: 0.0031, 0.0052, 0.0110, 0.0186
+      kappa=0.8: 0.0047, 0.0070, 0.0138, 0.0220
+      kappa=1.0: 0.0057, 0.0079, 0.0149, 0.0231
+    Lagged gain sweep, honeycomb ON mean V by epsilon:
+      kappa=0.5: 0.8842, 0.8903, 0.8962, 0.9002
+      kappa=0.8: 0.8858, 0.8921, 0.8991, 0.9036
+      kappa=1.0: 0.8868, 0.8930, 0.9001, 0.9046
+    Lagged gain sweep, square gap by epsilon:
+      kappa=0.5: 0.0015, 0.0078, 0.0174, 0.0398
+      kappa=0.8: 0.0025, 0.0122, 0.0250, 0.0464
+      kappa=1.0: 0.0030, 0.0148, 0.0300, 0.0527
+    Lagged gain sweep, square ON mean V by epsilon:
+      kappa=0.5: 0.7076, 0.7023, 0.6970, 0.7011
+      kappa=0.8: 0.7086, 0.7068, 0.7046, 0.7077
+      kappa=1.0: 0.7091, 0.7094, 0.7096, 0.7140
+    No-lag, honeycomb (gap by epsilon; ON mean V by epsilon):
+      kappa=0.8: gap 0.0063, 0.0106, 0.0214, 0.0334;
+                 ON 0.8874, 0.8957, 0.9067, 0.9150
+      kappa=1.0: gap 0.0077, 0.0130, 0.0261, 0.0404;
+                 ON 0.8888, 0.8981, 0.9113, 0.9220
+    No-lag, square (gap by epsilon; ON mean V by epsilon):
+      kappa=0.8: gap 0.0047, 0.0147, 0.0352, 0.0687;
+                 ON 0.7108, 0.7093, 0.7147, 0.7300
+      kappa=1.0: gap 0.0055, 0.0177, 0.0425, 0.0838;
+                 ON 0.7116, 0.7123, 0.7221, 0.7451
+    kappa=0 wiring (seed 99): lagged ON(kappa=0) visibility list
+      equals OFF exactly, and no-lag ON(kappa=0) equals OFF
+      exactly, on both lattices.
+
+Disclosure: the pilot ALREADY points against the strict
+lag-plus-gating hypothesis in claim (9) — the no-lag ON mean V
+sits above the design value on both lattices (honeycomb
++0.0384 at epsilon = 0.6, kappa = 0.8; square +0.0218), and
+above the lagged ON mean V. The pilot is one seed; the frozen
+run below is the confirmatory test of that hypothesis, and a
+FAIL there is recorded as a falsification, not relabelled. The
+bars below were set from the analytic derivations and the pilot
+directions with wide margins (every directional bar is at most
+half the pilot difference it guards), not tuned to the pilot
+numbers. No frozen-seed or repeat-seed value was printed or
+seen before the bars below were frozen.
+
+### Claims (7)–(10), directions, bars
+
+### (7) Gain sweep (lagged, threshold 0.85, sigma = 0.1)
+Direction: the controller gap grows with kappa, up to the
+stale-noise limit; the honeycomb ON mean V rises with kappa
+and sits furthest above design at kappa = 1.0; the square gap
+at epsilon = 0 stays near zero at every kappa. Bars, on the
+epsilon grid {0, 0.2, 0.4, 0.6}, kappa in {0.5, 0.8, 1.0}:
+(a) gap(epsilon = 0.6) >= 0.01 (honeycomb) and >= 0.02 (square)
+at every kappa (pilot minima 0.0186 / 0.0398);
+(b) gap(epsilon = 0.6) strictly increasing in kappa on both
+lattices: honeycomb differences >= 0.001 (0.5 -> 0.8) and
+>= 0.0005 (0.8 -> 1.0) (pilot 0.0034 / 0.0011); square
+differences >= 0.002 each step (pilot 0.0066 / 0.0063);
+(c) honeycomb ON mean V at epsilon = 0.6 exceeds the design
+value 0.8766 by >= 0.01 at every kappa (pilot exceedances
+0.0236 / 0.0270 / 0.0280), and ON(1.0) > ON(0.8) > ON(0.5)
+strictly (pilot 0.9046 / 0.9036 / 0.9002);
+(d) square gap at epsilon = 0 stays near zero: |gap| <= 0.01
+at every kappa (pilot 0.0015 / 0.0025 / 0.0030 — note the
+pilot sign is slightly positive, unlike the frozen v0.1.0
+value -0.0014 at kappa = 0.8, so the bar is a band around
+zero, not a sign claim);
+(e) kappa = 0 wiring: ON(kappa = 0) visibility list equals OFF
+exactly (mean V difference 0.0), on both lattices, lagged and
+no-lag.
+
+### (8) No-lag tracks better (kappa = 0.8 and 1.0)
+Direction: removing the lag improves tracking, because the
+correction uses the current error instead of a stale one.
+Bars, at epsilon = 0.6, sigma = 0.1: gap(no-lag) - gap(lagged)
+>= 0.005 (honeycomb) and >= 0.01 (square), at kappa = 0.8 and
+at kappa = 1.0 (pilot kappa = 0.8: 0.0114 / 0.0223; kappa = 1.0:
+0.0173 / 0.0311). The same difference is the ON mean V
+difference (OFF is shared), so it is reported both ways and
+barred once.
+
+### (9) Strict lag-plus-gating hypothesis — FALSIFICATION TEST
+Direction (the hypothesis as stated in v0.1.0): removing the
+lag removes the exceedance — the no-lag ON mean V should sit at
+or below the design value. Bars, kappa = 0.8, sigma = 0.1:
+honeycomb no-lag ON mean V <= design 0.8766 + 0.002 at epsilon
+= 0.4 and epsilon = 0.6; square no-lag ON mean V <= design
+0.7082 + 0.002 at epsilon = 0.6. The pilot already points to
+FAILURE of this claim (see disclosure above); the frozen run is
+the confirmatory test. If it fails, the lag-plus-gating
+hypothesis as stated is FALSIFIED, and claim (10) states the
+corrected mechanism. The bar is NOT moved to fit the result.
+
+### (10) Corrected mechanism — gating, not lag, makes the exceedance
+Direction: the exceedance comes from gating (acting only on the
+low tail, present in both variants); the lag dampens it (stale
+corrections are less effective than current ones). Bars,
+sigma = 0.1: (a) on the SQUARE at epsilon = 0.6, kappa = 0.8:
+the lagged controller does NOT exceed design (ON_lagged -
+design <= 0.002; pilot -0.0005) while the no-lag controller
+DOES (ON_nolag - design >= 0.01; pilot +0.0218) — removing the
+lag CREATES an exceedance where the lagged controller had none;
+(b) on the HONEYCOMB at epsilon = 0.6, the no-lag exceedance is
+larger than the lagged exceedance: (ON_nolag - design) -
+(ON_lagged - design) >= 0.005 at kappa = 0.8 and at kappa = 1.0
+(pilot 0.0114 / 0.0173). Note: the honeycomb half of (10) is
+claim (8) restated against the design reference, not an
+independent measurement — the same arithmetic, reported once
+against OFF and once against design.
+
+## Robustness to be reported (v0.1.1)
+
+- Distance from each measured value to its nearest bar.
+- Second-seed repeat of the headline comparisons (gain sweep
+  gaps by kappa, lagged vs no-lag gaps) on seeds
+  {43, 8, 1235, 2027, 2719}: report mean and spread against the
+  frozen-seed run.
+- One swept row recomputed by hand (deterministic correction
+  case at kappa = 0.5: V_corrected = 0.8137; at kappa = 1.0:
+  V_corrected = design 0.8766 exactly) and compared with the
+  helper output.
+- Sweep-wiring check: the kappa sweep helper at kappa = 0.8,
+  lagged, must equal the v0.1.0 point estimate (claim (3) gaps)
+  exactly — asserted in a test.
+- Baseline check: the v0.1.0 default (kappa = 0.8, lagged)
+  reproduces the v0.1.0 numbers exactly — asserted in a test.
+
 ## What this package does NOT claim
 
 Classical simulation. The "human" is a control rule, not a

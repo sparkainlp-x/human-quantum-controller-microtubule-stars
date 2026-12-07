@@ -12,8 +12,12 @@ human controlling quantum states.
 """
 
 from . import controller, human, lab, microtubule, stars
-from .controller import deterministic_mirror_case, run_loop, run_null
-from .lab import claim_baseline, claim_control, claim_drive, claim_earth, claim_mirror, claim_route, evaluate_all
+from .controller import (deterministic_correction_case,
+                         deterministic_mirror_case, run_loop,
+                         run_loop_nolag, run_null)
+from .lab import (claim_baseline, claim_control, claim_drive,
+                  claim_earth, claim_gain, claim_mechanism, claim_mirror,
+                  claim_nolag, claim_route, claim_strict, evaluate_all)
 
 __all__ = [
     "controller",
@@ -21,14 +25,20 @@ __all__ = [
     "lab",
     "microtubule",
     "stars",
+    "deterministic_correction_case",
     "deterministic_mirror_case",
     "run_loop",
+    "run_loop_nolag",
     "run_null",
     "claim_baseline",
     "claim_control",
     "claim_drive",
     "claim_earth",
+    "claim_gain",
+    "claim_mechanism",
     "claim_mirror",
+    "claim_nolag",
     "claim_route",
+    "claim_strict",
     "evaluate_all",
 ]

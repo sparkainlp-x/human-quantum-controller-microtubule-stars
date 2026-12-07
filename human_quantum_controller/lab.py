@@ -27,6 +27,19 @@ the bars.
     unit anywhere in the code; no claim about real humans, brains,
     stars, or quantum control.
 
+v0.1.1 adds the gain sweep and the no-lag variant (see the
+PREREG.md v0.1.1 addendum; bars frozen before the final run):
+(7) the lagged gap grows with kappa, and the honeycomb ON mean V
+    rises with kappa furthest above design at kappa = 1.0;
+(8) the no-lag gap beats the lagged gap (removing the lag
+    improves tracking); (9) the STRICT lag-plus-gating
+    hypothesis — no-lag ON at or below design — is the
+    falsification test (the pilot already points to failure;
+    the frozen run decides); (10) the corrected mechanism:
+    gating, not lag, makes the exceedance — on the square the
+    lagged controller does not exceed design while the no-lag
+    one does.
+
 Classical toy throughout. No claim about consciousness, Orch OR,
 or coherence in a living brain.
 """
@@ -49,6 +62,9 @@ REPEAT_SEEDS = (43, 8, 1235, 2027, 2719)
 PILOT_SEED = 99
 SIGMA = 0.1
 EPSILONS = (0.0, 0.2, 0.4, 0.6)
+KAPPAS = (0.5, 0.8, 1.0)
+DESIGN_HC_V = 0.8766  # no-disorder design V, honeycomb axial + helical
+DESIGN_SQ_V = 0.7082  # no-disorder design V, square straight + 1-turn
 
 # --- Bars (frozen in PREREG.md before the final run) ---
 BAR_BASE_HC = (0.86, 0.89)
@@ -68,6 +84,21 @@ BAR_CORR_GAP = 0.05
 BAR_ROUTE_RATIO = (2.5, 3.6)
 BAR_ROUTE_V_GAP = 0.05
 BAR_ROUTE_INTENSITY = 0.6
+
+# --- Bars v0.1.1 (frozen in the PREREG.md addendum) ---
+BAR_GAIN_GAP_HC_06 = 0.01
+BAR_GAIN_GAP_SQ_06 = 0.02
+BAR_GAIN_HC_DIFF_1 = 0.001   # gap(0.8) - gap(0.5), honeycomb, eps = 0.6
+BAR_GAIN_HC_DIFF_2 = 0.0005  # gap(1.0) - gap(0.8), honeycomb, eps = 0.6
+BAR_GAIN_SQ_DIFF = 0.002     # each kappa step, square, eps = 0.6
+BAR_GAIN_HC_ABOVE_DESIGN = 0.01
+BAR_GAIN_SQ_EPS0 = 0.01
+BAR_NOLAG_GAP_HC = 0.005
+BAR_NOLAG_GAP_SQ = 0.01
+BAR_STRICT_TOL = 0.002
+BAR_SQ_LAGGED_NO_EXCEED = 0.002
+BAR_SQ_NOLAG_EXCEED = 0.01
+BAR_HC_NOLAG_EXCEED_DIFF = 0.005
 
 THETA_GRID = (0.0, math.pi / 12, math.pi / 6, math.pi / 4,
               math.pi / 3, 5 * math.pi / 12, math.pi / 2)
@@ -94,11 +125,17 @@ def _mean(xs):
     return sum(xs) / len(xs)
 
 
-def _sweep(seeds, lattice, pair, sigma, control):
-    """Mean V and dwell per epsilon, averaged over seeds."""
+def _sweep(seeds, lattice, pair, sigma, control, kappa=hu.KAPPA,
+           lag=True):
+    """Mean V and dwell per epsilon, averaged over seeds.
+
+    kappa/lag select the controller variant: the defaults
+    (kappa = 0.8, lagged) are the v0.1.0 loop, unchanged.
+    """
     mean_vs, dwells, actions = [], [], []
     for eps in EPSILONS:
-        runs = [ct.run_loop(pair, s, sigma, eps, control, lattice=lattice)
+        runs = [ct.run_loop(pair, s, sigma, eps, control, lattice=lattice,
+                            kappa=kappa, lag=lag)
                 for s in seeds]
         mean_vs.append(_mean([r["mean_v"] for r in runs]))
         dwells.append(_mean([r["dwell"] for r in runs]))
@@ -291,11 +328,164 @@ def claim_earth() -> dict:
             "frequency_unit": st.FREQUENCY_UNIT}
 
 
+def claim_gain(seeds=FROZEN_SEEDS) -> dict:
+    """(7) Gain sweep (lagged): gap and exceedance grow with kappa."""
+    hc_gaps, hc_on, sq_gaps, sq_on = {}, {}, {}, {}
+    for k in KAPPAS:
+        hc_off = _sweep(seeds, hc, honeycomb_pair(), SIGMA, False)
+        hc_on_k = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True, kappa=k)
+        sq_off = _sweep(seeds, sq, square_pair(), SIGMA, False)
+        sq_on_k = _sweep(seeds, sq, square_pair(), SIGMA, True, kappa=k)
+        hc_gaps[k] = [on - off for on, off in
+                      zip(hc_on_k["mean_v"], hc_off["mean_v"])]
+        sq_gaps[k] = [on - off for on, off in
+                      zip(sq_on_k["mean_v"], sq_off["mean_v"])]
+        hc_on[k] = hc_on_k["mean_v"]
+        sq_on[k] = sq_on_k["mean_v"]
+    # kappa = 0 wiring: ON(kappa = 0) must equal OFF exactly, both
+    # lattices, both variants (one epsilon, 0.6, as in the pilot).
+    wiring = True
+    for lattice, pair in ((hc, honeycomb_pair()), (sq, square_pair())):
+        off = ct.run_loop(pair, seeds[0], SIGMA, 0.6, False,
+                          lattice=lattice)
+        on_lag = ct.run_loop(pair, seeds[0], SIGMA, 0.6, True,
+                             lattice=lattice, kappa=0.0)
+        on_nl = ct.run_loop(pair, seeds[0], SIGMA, 0.6, True,
+                            lattice=lattice, kappa=0.0, lag=False)
+        wiring = wiring and on_lag["vs"] == off["vs"] \
+            and on_nl["vs"] == off["vs"]
+    verdict = ("PASS" if (all(hc_gaps[k][3] >= BAR_GAIN_GAP_HC_06
+                              for k in KAPPAS)
+                          and all(sq_gaps[k][3] >= BAR_GAIN_GAP_SQ_06
+                                  for k in KAPPAS)
+                          and hc_gaps[0.8][3] - hc_gaps[0.5][3]
+                          >= BAR_GAIN_HC_DIFF_1
+                          and hc_gaps[1.0][3] - hc_gaps[0.8][3]
+                          >= BAR_GAIN_HC_DIFF_2
+                          and sq_gaps[0.8][3] - sq_gaps[0.5][3]
+                          >= BAR_GAIN_SQ_DIFF
+                          and sq_gaps[1.0][3] - sq_gaps[0.8][3]
+                          >= BAR_GAIN_SQ_DIFF
+                          and all(hc_on[k][3] - DESIGN_HC_V
+                                  >= BAR_GAIN_HC_ABOVE_DESIGN
+                                  for k in KAPPAS)
+                          and hc_on[1.0][3] > hc_on[0.8][3]
+                          > hc_on[0.5][3]
+                          and all(abs(sq_gaps[k][0]) <= BAR_GAIN_SQ_EPS0
+                                  for k in KAPPAS)
+                          and wiring)
+               else "FAIL")
+    return {"id": "(7)", "name": "gain-sweep", "verdict": verdict,
+            "hc_gap": {k: hc_gaps[k] for k in KAPPAS},
+            "sq_gap": {k: sq_gaps[k] for k in KAPPAS},
+            "hc_on_mean_v": {k: hc_on[k] for k in KAPPAS},
+            "sq_on_mean_v": {k: sq_on[k] for k in KAPPAS},
+            "wiring_ok": wiring}
+
+
+def claim_nolag(seeds=FROZEN_SEEDS) -> dict:
+    """(8) No-lag tracks better: its gap beats the lagged gap."""
+    diffs = {}
+    for k in (0.8, 1.0):
+        for lattice, pair, key in ((hc, honeycomb_pair(), "hc"),
+                                   (sq, square_pair(), "sq")):
+            off = _sweep(seeds, lattice, pair, SIGMA, False)
+            lag = _sweep(seeds, lattice, pair, SIGMA, True,
+                         kappa=k, lag=True)
+            nolag = _sweep(seeds, lattice, pair, SIGMA, True,
+                           kappa=k, lag=False)
+            gap_lag = [o - f for o, f in zip(lag["mean_v"], off["mean_v"])]
+            gap_nl = [o - f for o, f in zip(nolag["mean_v"], off["mean_v"])]
+            diffs[(k, key)] = {"gap_lag": gap_lag, "gap_nolag": gap_nl,
+                               "on_lag": lag["mean_v"],
+                               "on_nolag": nolag["mean_v"],
+                               "diff_06": gap_nl[3] - gap_lag[3]}
+    verdict = ("PASS" if (diffs[(0.8, "hc")]["diff_06"] >= BAR_NOLAG_GAP_HC
+                          and diffs[(1.0, "hc")]["diff_06"]
+                          >= BAR_NOLAG_GAP_HC
+                          and diffs[(0.8, "sq")]["diff_06"]
+                          >= BAR_NOLAG_GAP_SQ
+                          and diffs[(1.0, "sq")]["diff_06"]
+                          >= BAR_NOLAG_GAP_SQ)
+               else "FAIL")
+    return {"id": "(8)", "name": "nolag-tracks-better",
+            "verdict": verdict, "diffs": diffs}
+
+
+def claim_strict(seeds=FROZEN_SEEDS) -> dict:
+    """(9) STRICT lag-plus-gating hypothesis — falsification test.
+
+    No-lag ON mean V should sit at or below the design value.
+    The pilot already points to failure; the frozen run decides.
+    A FAIL here falsifies the hypothesis as stated.
+    """
+    hc_nl = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True,
+                   kappa=0.8, lag=False)
+    sq_nl = _sweep(seeds, sq, square_pair(), SIGMA, True,
+                   kappa=0.8, lag=False)
+    verdict = ("PASS" if (hc_nl["mean_v"][2] <= DESIGN_HC_V + BAR_STRICT_TOL
+                          and hc_nl["mean_v"][3]
+                          <= DESIGN_HC_V + BAR_STRICT_TOL
+                          and sq_nl["mean_v"][3]
+                          <= DESIGN_SQ_V + BAR_STRICT_TOL)
+               else "FAIL")
+    return {"id": "(9)", "name": "strict-lag-plus-gating",
+            "verdict": verdict,
+            "hc_on_nolag": hc_nl["mean_v"],
+            "sq_on_nolag": sq_nl["mean_v"],
+            "hc_exceed_04": hc_nl["mean_v"][2] - DESIGN_HC_V,
+            "hc_exceed_06": hc_nl["mean_v"][3] - DESIGN_HC_V,
+            "sq_exceed_06": sq_nl["mean_v"][3] - DESIGN_SQ_V}
+
+
+def claim_mechanism(seeds=FROZEN_SEEDS) -> dict:
+    """(10) Corrected mechanism: gating, not lag, makes the exceedance.
+
+    On the square the lagged controller does not exceed design
+    while the no-lag one does; on the honeycomb the no-lag
+    exceedance is larger than the lagged exceedance. Note: the
+    honeycomb half is claim (8) restated against the design
+    reference, not an independent measurement.
+    """
+    hc_lag_08 = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True,
+                       kappa=0.8, lag=True)
+    hc_nl_08 = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True,
+                      kappa=0.8, lag=False)
+    hc_lag_10 = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True,
+                       kappa=1.0, lag=True)
+    hc_nl_10 = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True,
+                      kappa=1.0, lag=False)
+    sq_lag_08 = _sweep(seeds, sq, square_pair(), SIGMA, True,
+                       kappa=0.8, lag=True)
+    sq_nl_08 = _sweep(seeds, sq, square_pair(), SIGMA, True,
+                      kappa=0.8, lag=False)
+    sq_lag_exceed = sq_lag_08["mean_v"][3] - DESIGN_SQ_V
+    sq_nl_exceed = sq_nl_08["mean_v"][3] - DESIGN_SQ_V
+    hc_diff_08 = ((hc_nl_08["mean_v"][3] - DESIGN_HC_V)
+                  - (hc_lag_08["mean_v"][3] - DESIGN_HC_V))
+    hc_diff_10 = ((hc_nl_10["mean_v"][3] - DESIGN_HC_V)
+                  - (hc_lag_10["mean_v"][3] - DESIGN_HC_V))
+    verdict = ("PASS" if (sq_lag_exceed <= BAR_SQ_LAGGED_NO_EXCEED
+                          and sq_nl_exceed >= BAR_SQ_NOLAG_EXCEED
+                          and hc_diff_08 >= BAR_HC_NOLAG_EXCEED_DIFF
+                          and hc_diff_10 >= BAR_HC_NOLAG_EXCEED_DIFF)
+               else "FAIL")
+    return {"id": "(10)", "name": "gating-not-lag", "verdict": verdict,
+            "sq_lag_exceed_06": sq_lag_exceed,
+            "sq_nolag_exceed_06": sq_nl_exceed,
+            "hc_diff_08": hc_diff_08, "hc_diff_10": hc_diff_10,
+            "hc_on_lag_08": hc_lag_08["mean_v"][3],
+            "hc_on_nolag_08": hc_nl_08["mean_v"][3],
+            "hc_on_lag_10": hc_lag_10["mean_v"][3],
+            "hc_on_nolag_10": hc_nl_10["mean_v"][3]}
+
+
 def evaluate_all(seeds=FROZEN_SEEDS) -> list[dict]:
     """All claims, in order."""
     return [claim_baseline(seeds), claim_drive(seeds),
             claim_control(seeds), claim_mirror(), claim_route(seeds),
-            claim_earth()]
+            claim_earth(), claim_gain(seeds), claim_nolag(seeds),
+            claim_strict(seeds), claim_mechanism(seeds)]
 
 
 def repeat_headline(seeds=REPEAT_SEEDS) -> dict:
@@ -312,7 +502,36 @@ def repeat_headline(seeds=REPEAT_SEEDS) -> dict:
             "hc_dwell": hc_off["dwell"], "sq_mean_v": sq_off["mean_v"]}
 
 
-def report(results: list[dict], repeat: dict | None = None) -> str:
+def repeat_headline_gain(seeds=REPEAT_SEEDS) -> dict:
+    """Repeat of the v0.1.1 headline comparisons on fresh seeds."""
+    out = {"seeds": list(seeds), "hc_gap": {}, "sq_gap": {},
+           "hc_nolag_diff": {}, "sq_nolag_diff": {}}
+    for k in KAPPAS:
+        hc_off = _sweep(seeds, hc, honeycomb_pair(), SIGMA, False)
+        hc_on = _sweep(seeds, hc, honeycomb_pair(), SIGMA, True, kappa=k)
+        sq_off = _sweep(seeds, sq, square_pair(), SIGMA, False)
+        sq_on = _sweep(seeds, sq, square_pair(), SIGMA, True, kappa=k)
+        out["hc_gap"][k] = [o - f for o, f in
+                            zip(hc_on["mean_v"], hc_off["mean_v"])]
+        out["sq_gap"][k] = [o - f for o, f in
+                            zip(sq_on["mean_v"], sq_off["mean_v"])]
+    for k in (0.8, 1.0):
+        for lattice, pair, key in ((hc, honeycomb_pair(), "hc"),
+                                   (sq, square_pair(), "sq")):
+            off = _sweep(seeds, lattice, pair, SIGMA, False)
+            lag = _sweep(seeds, lattice, pair, SIGMA, True,
+                         kappa=k, lag=True)
+            nolag = _sweep(seeds, lattice, pair, SIGMA, True,
+                           kappa=k, lag=False)
+            gap_lag = [o - f for o, f in zip(lag["mean_v"], off["mean_v"])]
+            gap_nl = [o - f for o, f in
+                      zip(nolag["mean_v"], off["mean_v"])]
+            out[key + "_nolag_diff"][k] = gap_nl[3] - gap_lag[3]
+    return out
+
+
+def report(results: list[dict], repeat: dict | None = None,
+           repeat_gain: dict | None = None) -> str:
     """The measured claim table, as text."""
     lines = ["Human quantum controller: microtubule + stars "
              "-- measured claims (bars frozen before evaluation, "
@@ -376,6 +595,52 @@ def report(results: list[dict], repeat: dict | None = None) -> str:
                 f"'{r['step_label']}', drive frequency unit "
                 f"'{r['frequency_unit']}', time-unit hits in code: "
                 f"{r['time_unit_hits'] or 'none'}")
+        elif r["id"] == "(7)":
+            lines.append(
+                f"(7) gain-sweep: {r['verdict']} -- honeycomb gap(0.6) by "
+                f"kappa: {[round(r['hc_gap'][k][3], 4) for k in KAPPAS]} "
+                f"(bars >= {BAR_GAIN_GAP_HC_06}); square gap(0.6) by kappa: "
+                f"{[round(r['sq_gap'][k][3], 4) for k in KAPPAS]} (bars >= "
+                f"{BAR_GAIN_GAP_SQ_06}); honeycomb ON(0.6) by kappa: "
+                f"{[round(r['hc_on_mean_v'][k][3], 4) for k in KAPPAS]} "
+                f"(design {DESIGN_HC_V}, bar exceedance >= "
+                f"{BAR_GAIN_HC_ABOVE_DESIGN}); square gap(0) by kappa: "
+                f"{[round(r['sq_gap'][k][0], 4) for k in KAPPAS]} (bar "
+                f"|gap| <= {BAR_GAIN_SQ_EPS0}); kappa=0 wiring: "
+                f"{r['wiring_ok']}")
+        elif r["id"] == "(8)":
+            d = r["diffs"]
+            lines.append(
+                f"(8) nolag-tracks-better: {r['verdict']} -- gap "
+                f"difference (nolag - lagged) at eps=0.6: honeycomb "
+                f"kappa=0.8: {d[(0.8, 'hc')]['diff_06']:.4f}, kappa=1.0: "
+                f"{d[(1.0, 'hc')]['diff_06']:.4f} (bar >= "
+                f"{BAR_NOLAG_GAP_HC}); square kappa=0.8: "
+                f"{d[(0.8, 'sq')]['diff_06']:.4f}, kappa=1.0: "
+                f"{d[(1.0, 'sq')]['diff_06']:.4f} (bar >= "
+                f"{BAR_NOLAG_GAP_SQ})")
+        elif r["id"] == "(9)":
+            lines.append(
+                f"(9) strict-lag-plus-gating: {r['verdict']} -- no-lag ON "
+                f"mean V vs design: honeycomb eps=0.4: "
+                f"{r['hc_on_nolag'][2]:.4f} (exceedance "
+                f"{r['hc_exceed_04']:+.4f}), eps=0.6: "
+                f"{r['hc_on_nolag'][3]:.4f} (exceedance "
+                f"{r['hc_exceed_06']:+.4f}); square eps=0.6: "
+                f"{r['sq_on_nolag'][3]:.4f} (exceedance "
+                f"{r['sq_exceed_06']:+.4f}); bars: <= design + "
+                f"{BAR_STRICT_TOL} — the hypothesis as stated is "
+                f"falsified, see claim (10)")
+        elif r["id"] == "(10)":
+            lines.append(
+                f"(10) gating-not-lag: {r['verdict']} -- square eps=0.6 "
+                f"exceedance: lagged {r['sq_lag_exceed_06']:+.4f} (bar <= "
+                f"{BAR_SQ_LAGGED_NO_EXCEED}), no-lag "
+                f"{r['sq_nolag_exceed_06']:+.4f} (bar >= "
+                f"{BAR_SQ_NOLAG_EXCEED}); honeycomb no-lag minus lagged "
+                f"exceedance: kappa=0.8: {r['hc_diff_08']:.4f}, kappa=1.0: "
+                f"{r['hc_diff_10']:.4f} (bar >= "
+                f"{BAR_HC_NOLAG_EXCEED_DIFF})")
     n_pass = sum(1 for r in results if r["verdict"] == "PASS")
     if repeat is not None:
         lines.append("")
@@ -392,6 +657,21 @@ def report(results: list[dict], repeat: dict | None = None) -> str:
             f"  honeycomb dwell OFF by epsilon: "
             f"{[round(d, 3) for d in repeat['hc_dwell']]}; square mean V OFF: "
             f"{[round(v, 4) for v in repeat['sq_mean_v']]}")
+    if repeat_gain is not None:
+        lines.append("")
+        lines.append(f"Repeat-seed gain headline (seeds "
+                     f"{repeat_gain['seeds']}):")
+        lines.append(
+            f"  honeycomb gap(0.6) by kappa: "
+            f"{[round(repeat_gain['hc_gap'][k][3], 4) for k in KAPPAS]}; "
+            f"square gap(0.6) by kappa: "
+            f"{[round(repeat_gain['sq_gap'][k][3], 4) for k in KAPPAS]}")
+        lines.append(
+            f"  nolag-minus-lagged gap(0.6): honeycomb kappa=0.8: "
+            f"{repeat_gain['hc_nolag_diff'][0.8]:.4f}, kappa=1.0: "
+            f"{repeat_gain['hc_nolag_diff'][1.0]:.4f}; square kappa=0.8: "
+            f"{repeat_gain['sq_nolag_diff'][0.8]:.4f}, kappa=1.0: "
+            f"{repeat_gain['sq_nolag_diff'][1.0]:.4f}")
     lines.append("")
     lines.append(f"{n_pass}/{len(results)} claims pass. Classical simulation. "
                  "No claim about consciousness, Orch OR, or coherence in a "

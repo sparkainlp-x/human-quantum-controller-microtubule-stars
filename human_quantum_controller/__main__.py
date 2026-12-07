@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Run the measured claims: python -m human_quantum_controller."""
 
-from .lab import evaluate_all, repeat_headline, report
+from .lab import evaluate_all, repeat_headline, repeat_headline_gain, report
 
 
 def main():
     results = evaluate_all()
-    print(report(results, repeat_headline()))
+    print(report(results, repeat_headline(),
+                 repeat_headline_gain()))
 
 
 if __name__ == "__main__":
