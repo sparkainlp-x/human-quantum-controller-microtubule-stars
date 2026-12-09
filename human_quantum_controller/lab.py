@@ -40,6 +40,17 @@ PREREG.md v0.1.1 addendum; bars frozen before the final run):
     lagged controller does not exceed design while the no-lag
     one does.
 
+v0.1.2 adds the drive-frequency sweep and the phase-noise sweep
+(see the PREREG.md v0.1.2 addendum; bars frozen before the final
+run): (11) the lagged gap collapses at fast drive — the
+falsification test of the tracking picture (the pilot already
+points to failure); (12) the no-lag gap stays positive at every
+period and its advantage grows at fast drive; (13) the no-lag
+advantage grows with phase noise — the falsification test of the
+stale-noise picture; (14) the corrected mechanism: gating
+sign-rectification, not tracking — the lagged gap survives fast
+drive because the trigger preserves the error sign.
+
 Classical toy throughout. No claim about consciousness, Orch OR,
 or coherence in a living brain.
 """
@@ -63,6 +74,8 @@ PILOT_SEED = 99
 SIGMA = 0.1
 EPSILONS = (0.0, 0.2, 0.4, 0.6)
 KAPPAS = (0.5, 0.8, 1.0)
+PERIODS = (500, 100, 25, 12)
+SIGMA_GRID = (0.05, 0.1, 0.2, 0.3)
 DESIGN_HC_V = 0.8766  # no-disorder design V, honeycomb axial + helical
 DESIGN_SQ_V = 0.7082  # no-disorder design V, square straight + 1-turn
 
@@ -99,6 +112,15 @@ BAR_STRICT_TOL = 0.002
 BAR_SQ_LAGGED_NO_EXCEED = 0.002
 BAR_SQ_NOLAG_EXCEED = 0.01
 BAR_HC_NOLAG_EXCEED_DIFF = 0.005
+
+# --- Bars v0.1.2 (frozen in the PREREG.md addendum) ---
+BAR_FREQ_COLLAPSE = 0.005   # |lagged gap at period 12|, both lattices
+BAR_NOLAG_GAP_HC_PERIOD = 0.01   # no-lag gap at every period, honeycomb
+BAR_NOLAG_GAP_SQ_PERIOD = 0.02   # no-lag gap at every period, square
+BAR_NOLAG_ADV_GROWTH = 0.005    # advantage(12) - advantage(500)
+BAR_SIGMA_ADV_GROWTH = 0.005    # advantage(0.3) - advantage(0.05)
+BAR_FREQ_GAP_12 = 0.01      # lagged gap at period 12, both lattices
+BAR_FREQ_ON_DROP = 0.02     # lagged ON(12) vs ON(500) drop allowed
 
 THETA_GRID = (0.0, math.pi / 12, math.pi / 6, math.pi / 4,
               math.pi / 3, 5 * math.pi / 12, math.pi / 2)
@@ -480,12 +502,156 @@ def claim_mechanism(seeds=FROZEN_SEEDS) -> dict:
             "hc_on_nolag_10": hc_nl_10["mean_v"][3]}
 
 
+def _period_sweep(seeds, lattice, pair, sigma, epsilon, kappa, lag):
+    """Per drive period: OFF mean V, ON mean V, gap (ON - OFF).
+
+    epsilon and kappa are fixed; only the drive period varies,
+    via stars.modes_for_period (same amplitude at every period).
+    """
+    out = {}
+    for p in PERIODS:
+        modes = st.modes_for_period(p)
+        off = _mean([ct.run_loop(pair, s, sigma, epsilon, False,
+                                 lattice=lattice, modes=modes)["mean_v"]
+                     for s in seeds])
+        on = _mean([ct.run_loop(pair, s, sigma, epsilon, True,
+                                lattice=lattice, kappa=kappa, lag=lag,
+                                modes=modes)["mean_v"]
+                    for s in seeds])
+        out[p] = {"off": off, "on": on, "gap": on - off}
+    return out
+
+
+def _sigma_advantages(seeds, lattice, pair, period, epsilon, kappa):
+    """Per sigma: no-lag advantage (gap_nolag - gap_lagged).
+
+    Drive period fixed (500 steps, the headline period); only the
+    phase-noise level varies.
+    """
+    modes = st.modes_for_period(period)
+    out = {}
+    for s in SIGMA_GRID:
+        off = _mean([ct.run_loop(pair, seed, s, epsilon, False,
+                                 lattice=lattice, modes=modes)["mean_v"]
+                     for seed in seeds])
+        lag = _mean([ct.run_loop(pair, seed, s, epsilon, True,
+                                 lattice=lattice, kappa=kappa, lag=True,
+                                 modes=modes)["mean_v"]
+                     for seed in seeds])
+        nolag = _mean([ct.run_loop(pair, seed, s, epsilon, True,
+                                   lattice=lattice, kappa=kappa, lag=False,
+                                   modes=modes)["mean_v"]
+                       for seed in seeds])
+        out[s] = (nolag - off) - (lag - off)
+    return out
+
+
+def claim_freq(seeds=FROZEN_SEEDS) -> dict:
+    """(11) Lagged gap collapses at fast drive — falsification test.
+
+    The tracking picture says the lagged gap should collapse
+    toward zero at period 12. The pilot already points to
+    failure; the frozen run decides. A FAIL here falsifies the
+    tracking picture as stated.
+    """
+    hc_sw = _period_sweep(seeds, hc, honeycomb_pair(), SIGMA, 0.6, 0.8, True)
+    sq_sw = _period_sweep(seeds, sq, square_pair(), SIGMA, 0.6, 0.8, True)
+    verdict = ("PASS" if (abs(hc_sw[12]["gap"]) <= BAR_FREQ_COLLAPSE
+                          and abs(sq_sw[12]["gap"]) <= BAR_FREQ_COLLAPSE)
+               else "FAIL")
+    return {"id": "(11)", "name": "freq-collapse", "verdict": verdict,
+            "hc_gap": {p: hc_sw[p]["gap"] for p in PERIODS},
+            "sq_gap": {p: sq_sw[p]["gap"] for p in PERIODS},
+            "hc_off": {p: hc_sw[p]["off"] for p in PERIODS},
+            "sq_off": {p: sq_sw[p]["off"] for p in PERIODS},
+            "hc_on": {p: hc_sw[p]["on"] for p in PERIODS},
+            "sq_on": {p: sq_sw[p]["on"] for p in PERIODS}}
+
+
+def claim_freq_nolag(seeds=FROZEN_SEEDS) -> dict:
+    """(12) No-lag gap stays positive; its advantage grows at fast drive."""
+    hc_lag = _period_sweep(seeds, hc, honeycomb_pair(), SIGMA, 0.6, 0.8,
+                           True)
+    hc_nl = _period_sweep(seeds, hc, honeycomb_pair(), SIGMA, 0.6, 0.8,
+                          False)
+    sq_lag = _period_sweep(seeds, sq, square_pair(), SIGMA, 0.6, 0.8,
+                           True)
+    sq_nl = _period_sweep(seeds, sq, square_pair(), SIGMA, 0.6, 0.8,
+                          False)
+    hc_adv = {p: hc_nl[p]["gap"] - hc_lag[p]["gap"] for p in PERIODS}
+    sq_adv = {p: sq_nl[p]["gap"] - sq_lag[p]["gap"] for p in PERIODS}
+    verdict = ("PASS" if (all(hc_nl[p]["gap"] >= BAR_NOLAG_GAP_HC_PERIOD
+                              for p in PERIODS)
+                          and all(sq_nl[p]["gap"] >= BAR_NOLAG_GAP_SQ_PERIOD
+                                  for p in PERIODS)
+                          and hc_adv[12] - hc_adv[500]
+                          >= BAR_NOLAG_ADV_GROWTH
+                          and sq_adv[12] - sq_adv[500]
+                          >= BAR_NOLAG_ADV_GROWTH)
+               else "FAIL")
+    return {"id": "(12)", "name": "freq-nolag", "verdict": verdict,
+            "hc_gap_nolag": {p: hc_nl[p]["gap"] for p in PERIODS},
+            "sq_gap_nolag": {p: sq_nl[p]["gap"] for p in PERIODS},
+            "hc_gap_lag": {p: hc_lag[p]["gap"] for p in PERIODS},
+            "sq_gap_lag": {p: sq_lag[p]["gap"] for p in PERIODS},
+            "hc_adv": hc_adv, "sq_adv": sq_adv}
+
+
+def claim_sigma(seeds=FROZEN_SEEDS) -> dict:
+    """(13) No-lag advantage grows with phase noise — falsification test.
+
+    The stale-noise picture says the advantage should grow with
+    sigma. The pilot already points to failure on the square;
+    the frozen run decides.
+    """
+    hc_adv = _sigma_advantages(seeds, hc, honeycomb_pair(), 500, 0.6, 0.8)
+    sq_adv = _sigma_advantages(seeds, sq, square_pair(), 500, 0.6, 0.8)
+    hc_vals = [hc_adv[s] for s in SIGMA_GRID]
+    sq_vals = [sq_adv[s] for s in SIGMA_GRID]
+    verdict = ("PASS" if (_strictly_increasing(hc_vals)
+                          and _strictly_increasing(sq_vals)
+                          and hc_vals[3] - hc_vals[0] >= BAR_SIGMA_ADV_GROWTH
+                          and sq_vals[3] - sq_vals[0] >= BAR_SIGMA_ADV_GROWTH)
+               else "FAIL")
+    return {"id": "(13)", "name": "sigma-advantage", "verdict": verdict,
+            "hc_adv": hc_adv, "sq_adv": sq_adv}
+
+
+def claim_mechanism_freq(seeds=FROZEN_SEEDS) -> dict:
+    """(14) Corrected mechanism: gating sign-rectification, not tracking.
+
+    The lagged gap survives fast drive because the trigger
+    preserves the error sign. Note: part (a) is the negation of
+    claim (11)'s band — the pair (11)/(14) is a designed
+    falsification pair like (9)/(10) in v0.1.1.
+    """
+    hc_sw = _period_sweep(seeds, hc, honeycomb_pair(), SIGMA, 0.6, 0.8, True)
+    sq_sw = _period_sweep(seeds, sq, square_pair(), SIGMA, 0.6, 0.8, True)
+    verdict = ("PASS" if (hc_sw[12]["gap"] >= BAR_FREQ_GAP_12
+                          and sq_sw[12]["gap"] >= BAR_FREQ_GAP_12
+                          and hc_sw[12]["on"] >= hc_sw[500]["on"] - BAR_FREQ_ON_DROP
+                          and sq_sw[12]["on"] >= sq_sw[500]["on"] - BAR_FREQ_ON_DROP)
+               else "FAIL")
+    return {"id": "(14)", "name": "gating-sign-rectification",
+            "verdict": verdict,
+            "hc_gap": {p: hc_sw[p]["gap"] for p in PERIODS},
+            "sq_gap": {p: sq_sw[p]["gap"] for p in PERIODS},
+            "hc_on": {p: hc_sw[p]["on"] for p in PERIODS},
+            "sq_on": {p: sq_sw[p]["on"] for p in PERIODS}}
+
+
+def _strictly_increasing(xs):
+    return all(b > a for a, b in zip(xs, xs[1:]))
+
+
 def evaluate_all(seeds=FROZEN_SEEDS) -> list[dict]:
     """All claims, in order."""
     return [claim_baseline(seeds), claim_drive(seeds),
             claim_control(seeds), claim_mirror(), claim_route(seeds),
             claim_earth(), claim_gain(seeds), claim_nolag(seeds),
-            claim_strict(seeds), claim_mechanism(seeds)]
+            claim_strict(seeds), claim_mechanism(seeds),
+            claim_freq(seeds), claim_freq_nolag(seeds),
+            claim_sigma(seeds), claim_mechanism_freq(seeds)]
 
 
 def repeat_headline(seeds=REPEAT_SEEDS) -> dict:
@@ -530,8 +696,36 @@ def repeat_headline_gain(seeds=REPEAT_SEEDS) -> dict:
     return out
 
 
+def repeat_headline_freq(seeds=REPEAT_SEEDS) -> dict:
+    """Repeat of the v0.1.2 frequency-sweep comparisons on fresh seeds."""
+    out = {"seeds": list(seeds)}
+    for lattice, pair, key in ((hc, honeycomb_pair(), "hc"),
+                               (sq, square_pair(), "sq")):
+        lag = _period_sweep(seeds, lattice, pair, SIGMA, 0.6, 0.8, True)
+        nolag = _period_sweep(seeds, lattice, pair, SIGMA, 0.6, 0.8,
+                              False)
+        out[key + "_gap_lag"] = {p: lag[p]["gap"] for p in PERIODS}
+        out[key + "_gap_nolag"] = {p: nolag[p]["gap"] for p in PERIODS}
+        out[key + "_adv"] = {p: nolag[p]["gap"] - lag[p]["gap"]
+                             for p in PERIODS}
+        out[key + "_off"] = {p: lag[p]["off"] for p in PERIODS}
+    return out
+
+
+def repeat_headline_sigma(seeds=REPEAT_SEEDS) -> dict:
+    """Repeat of the v0.1.2 sigma-sweep comparison on fresh seeds."""
+    out = {"seeds": list(seeds)}
+    for lattice, pair, key in ((hc, honeycomb_pair(), "hc"),
+                               (sq, square_pair(), "sq")):
+        out[key + "_adv"] = _sigma_advantages(seeds, lattice, pair,
+                                               500, 0.6, 0.8)
+    return out
+
+
 def report(results: list[dict], repeat: dict | None = None,
-           repeat_gain: dict | None = None) -> str:
+           repeat_gain: dict | None = None,
+           repeat_freq: dict | None = None,
+           repeat_sigma: dict | None = None) -> str:
     """The measured claim table, as text."""
     lines = ["Human quantum controller: microtubule + stars "
              "-- measured claims (bars frozen before evaluation, "
@@ -641,6 +835,45 @@ def report(results: list[dict], repeat: dict | None = None,
                 f"exceedance: kappa=0.8: {r['hc_diff_08']:.4f}, kappa=1.0: "
                 f"{r['hc_diff_10']:.4f} (bar >= "
                 f"{BAR_HC_NOLAG_EXCEED_DIFF})")
+        elif r["id"] == "(11)":
+            lines.append(
+                f"(11) freq-collapse: {r['verdict']} -- lagged gap by "
+                f"period: honeycomb "
+                f"{[round(r['hc_gap'][p], 4) for p in PERIODS]}, square "
+                f"{[round(r['sq_gap'][p], 4) for p in PERIODS]}; bar "
+                f"|gap(12)| <= {BAR_FREQ_COLLAPSE} — the tracking picture "
+                f"as stated is falsified, see claim (14)")
+        elif r["id"] == "(12)":
+            lines.append(
+                f"(12) freq-nolag: {r['verdict']} -- no-lag gap by period: "
+                f"honeycomb "
+                f"{[round(r['hc_gap_nolag'][p], 4) for p in PERIODS]} "
+                f"(bar >= {BAR_NOLAG_GAP_HC_PERIOD}), square "
+                f"{[round(r['sq_gap_nolag'][p], 4) for p in PERIODS]} "
+                f"(bar >= {BAR_NOLAG_GAP_SQ_PERIOD}); no-lag advantage "
+                f"500 -> 12: honeycomb {r['hc_adv'][500]:.4f} -> "
+                f"{r['hc_adv'][12]:.4f}, square {r['sq_adv'][500]:.4f} -> "
+                f"{r['sq_adv'][12]:.4f} (bar growth >= "
+                f"{BAR_NOLAG_ADV_GROWTH})")
+        elif r["id"] == "(13)":
+            lines.append(
+                f"(13) sigma-advantage: {r['verdict']} -- no-lag advantage "
+                f"by sigma: honeycomb "
+                f"{[round(r['hc_adv'][s], 4) for s in SIGMA_GRID]}, "
+                f"square "
+                f"{[round(r['sq_adv'][s], 4) for s in SIGMA_GRID]} "
+                f"(bars: strictly increasing, growth >= "
+                f"{BAR_SIGMA_ADV_GROWTH}) — the stale-noise picture as "
+                f"stated is falsified")
+        elif r["id"] == "(14)":
+            lines.append(
+                f"(14) gating-sign-rectification: {r['verdict']} -- lagged "
+                f"gap at period 12: honeycomb {r['hc_gap'][12]:.4f}, "
+                f"square {r['sq_gap'][12]:.4f} (bar >= {BAR_FREQ_GAP_12}); "
+                f"lagged ON mean V 500 -> 12: honeycomb "
+                f"{r['hc_on'][500]:.4f} -> {r['hc_on'][12]:.4f}, square "
+                f"{r['sq_on'][500]:.4f} -> {r['sq_on'][12]:.4f} (bar drop "
+                f"<= {BAR_FREQ_ON_DROP})")
     n_pass = sum(1 for r in results if r["verdict"] == "PASS")
     if repeat is not None:
         lines.append("")
@@ -672,6 +905,29 @@ def report(results: list[dict], repeat: dict | None = None,
             f"{repeat_gain['hc_nolag_diff'][1.0]:.4f}; square kappa=0.8: "
             f"{repeat_gain['sq_nolag_diff'][0.8]:.4f}, kappa=1.0: "
             f"{repeat_gain['sq_nolag_diff'][1.0]:.4f}")
+    if repeat_freq is not None:
+        lines.append("")
+        lines.append(f"Repeat-seed frequency headline (seeds "
+                     f"{repeat_freq['seeds']}):")
+        for key in ("hc", "sq"):
+            lines.append(
+                f"  {key} lagged gap by period: "
+                f"{[round(repeat_freq[key + '_gap_lag'][p], 4) for p in PERIODS]}; "
+                f"no-lag gap: "
+                f"{[round(repeat_freq[key + '_gap_nolag'][p], 4) for p in PERIODS]}; "
+                f"advantage: "
+                f"{[round(repeat_freq[key + '_adv'][p], 4) for p in PERIODS]}; "
+                f"OFF mean V: "
+                f"{[round(repeat_freq[key + '_off'][p], 4) for p in PERIODS]}")
+    if repeat_sigma is not None:
+        lines.append("")
+        lines.append(f"Repeat-seed sigma headline (seeds "
+                     f"{repeat_sigma['seeds']}):")
+        lines.append(
+            f"  honeycomb no-lag advantage by sigma: "
+            f"{[round(repeat_sigma['hc_adv'][s], 4) for s in SIGMA_GRID]}; "
+            f"square: "
+            f"{[round(repeat_sigma['sq_adv'][s], 4) for s in SIGMA_GRID]}")
     lines.append("")
     lines.append(f"{n_pass}/{len(results)} claims pass. Classical simulation. "
                  "No claim about consciousness, Orch OR, or coherence in a "

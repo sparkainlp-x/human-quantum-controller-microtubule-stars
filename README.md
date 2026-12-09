@@ -70,9 +70,9 @@ symmetric in the two paths, it leaves V unchanged.
 ## Measured claims (v0.1.0 + v0.1.1)
 
 Bars frozen before evaluation (see PREREG.md; pilot seed 99).
-51/51 tests pass. **9/10 claims pass, 1 honest FAIL** — claim (9)
-falsifies the strict lag-plus-gating hypothesis, as the pilot
-pointed; the bar was not moved.
+61/61 tests pass. **10/14 claims pass, 4 honest FAILs** — claims
+(9), (11), (12) and (13) falsify the tracking picture and the
+stale-noise picture as the pilot pointed; the bars were not moved.
 
 | Claim | Result |
 |---|---|
@@ -86,6 +86,10 @@ pointed; the bar was not moved.
 | (8) No-lag tracks better (kappa = 0.8 and 1.0) | **PASS** — no-lag gap minus lagged gap at epsilon = 0.6: honeycomb 0.0128 / 0.0185, square 0.0217 / 0.0319 — removing the lag improves tracking on both lattices |
 | (9) Strict lag-plus-gating hypothesis — FALSIFICATION TEST | **FAIL** — no-lag ON mean V sits ABOVE the design value on both lattices (honeycomb +0.0258 at epsilon = 0.4, +0.0348 at epsilon = 0.6; square +0.0194 at epsilon = 0.6; bars: at or below design + 0.002). Removing the lag does NOT remove the exceedance. The hypothesis as stated is falsified; the bar was not moved, the claim is not relabelled |
 | (10) Corrected mechanism — gating, not lag, makes the exceedance | **PASS** — on the square at epsilon = 0.6, kappa = 0.8, the lagged controller does NOT exceed design (-0.0023) while the no-lag one DOES (+0.0194); on the honeycomb the no-lag exceedance is larger than the lagged one by 0.0128 (kappa = 0.8) and 0.0185 (kappa = 1.0). The honeycomb half is claim (8) restated against the design reference, not an independent measurement |
+| (11) Lagged gap collapses at fast drive — FALSIFICATION TEST | **FAIL** — the lagged gap does NOT collapse: honeycomb 0.0241 / 0.0281 / 0.0293 / 0.0296 across periods 500 / 100 / 25 / 12 (it INCREASES with frequency), square 0.0428 / 0.0177 / 0.0174 / 0.0222 (falls by half, then flat at +0.0222); bar \|gap(12)\| <= 0.005. The tracking picture as stated is falsified |
+| (12) No-lag gap stays positive; its advantage grows at fast drive | **FAIL** — the no-lag gap stays positive at every period (honeycomb 0.0369 / 0.0435 / 0.0443 / 0.0430, bar >= 0.01; square 0.0645 / 0.0436 / 0.0437 / 0.0433, bar >= 0.02) but its advantage over lagged is flat: honeycomb 0.0128 -> 0.0134 (+0.0006), square 0.0217 -> 0.0211 (-0.0006), bar growth >= 0.005 |
+| (13) No-lag advantage grows with phase noise — FALSIFICATION TEST | **FAIL** — honeycomb advantage by sigma 0.05 / 0.1 / 0.2 / 0.3: 0.0129 / 0.0128 / 0.0149 / 0.0199 (not strictly increasing: a 0.0001 dip at sigma 0.1, though the 0.05 -> 0.3 growth +0.0070 passes its bar); square: 0.0264 / 0.0217 / 0.0134 / 0.0163 (falls, growth -0.0101). The stale-noise picture as stated is falsified |
+| (14) Corrected mechanism — gating sign-rectification, not tracking | **PASS** — lagged gap at period 12: honeycomb 0.0296, square 0.0222 (bar >= 0.01); lagged ON mean V 500 -> 12: honeycomb 0.8986 -> 0.8876 (drop 0.0110, bar <= 0.02), square 0.7059 -> 0.7143 (rises). The trigger preserves the error sign, so the controller rectifies the low tail at any frequency |
 
 ### Repeat-seed headline (seeds {43, 8, 1235, 2027, 2719})
 
@@ -114,26 +118,65 @@ pointed; the bar was not moved.
   0.0006). Removing the lag improves tracking on fresh seeds
   too.
 
-Nearest-bar distances (v0.1.1): no value sits within 0.001 of
-a bar. Closest calls are (7)'s square gap difference
-0.8 -> 1.0, 0.0037 against a 0.002 bar (distance 0.0017), and
-the honeycomb gap difference 0.8 -> 1.0, 0.0020 against a
-0.0005 bar (distance 0.0015); claim (10)'s square lagged
-exceedance -0.0023 sits 0.0043 from its <= 0.002 bar. Claim
-(9) fails by 0.017–0.033, not a close call.
+### Repeat-seed frequency headline (seeds {43, 8, 1235, 2027, 2719})
+
+- Honeycomb lagged gap by period: 0.0223, 0.0271, 0.0273, 0.0284
+  (frozen-seed gaps 0.0241, 0.0281, 0.0293, 0.0296; spreads
+  0.0018, 0.0010, 0.0020, 0.0012); no-lag gap: 0.0348, 0.0418,
+  0.0419, 0.0422; advantage: 0.0125, 0.0147, 0.0145, 0.0138
+  (500 -> 12 growth +0.0013). OFF mean V by period: 0.8782,
+  0.8610, 0.8611, 0.8615 — the period-500 OFF value sits above
+  the fast periods, the phase-coverage effect, on fresh seeds too.
+- Square lagged gap by period: 0.0395, 0.0172, 0.0169, 0.0236
+  (spreads 0.0033, 0.0005, 0.0005, 0.0014); no-lag gap: 0.0628,
+  0.0419, 0.0416, 0.0433; advantage: 0.0233, 0.0247, 0.0247,
+  0.0198 (500 -> 12 growth -0.0035). OFF mean V by period:
+  0.6661, 0.6958, 0.6958, 0.6942 — the period-500 OFF value sits
+  below the fast periods, the same effect with the opposite sign.
+- The lagged gap does not collapse at fast drive on fresh seeds
+  either, and the no-lag advantage does not grow with frequency.
+
+### Repeat-seed sigma headline (seeds {43, 8, 1235, 2027, 2719})
+
+- Honeycomb no-lag advantage by sigma: 0.0128, 0.0125, 0.0141,
+  0.0194 (frozen-seed values 0.0129, 0.0128, 0.0149, 0.0199;
+  spreads 0.0001, 0.0003, 0.0008, 0.0005) — the same 0.05 -> 0.1
+  dip, then a rise; growth 0.05 -> 0.3 is +0.0066.
+- Square no-lag advantage by sigma: 0.0255, 0.0233, 0.0124,
+  0.0149 (spreads 0.0009, 0.0016, 0.0010, 0.0014) — falls, then
+  a small rise; growth 0.05 -> 0.3 is -0.0106. The advantage
+  does not grow with sigma on fresh seeds either.
+
+Nearest-bar distances (v0.1.2): the closest call in the new
+claims is claim (13)'s honeycomb half, which fails on a 0.0001
+dip (advantage 0.0129 -> 0.0128 from sigma 0.05 to 0.1) — but the
+claim fails decisively on the square half (growth -0.0101
+against a +0.005 bar, and a 0.0047 drop from sigma 0.05 to 0.1),
+so the FAIL is not a close call overall. Claim (12)'s growth
+half misses by 0.0044 (honeycomb, +0.0006 against +0.005) and
+0.0056 (square, -0.0006). Claim (11) fails by 0.0246 (honeycomb)
+and 0.0172 (square), not a close call. Claim (14) passes with
+margins 0.0196 / 0.0122 on the gap(12) bars and 0.0090 on the
+honeycomb ON-drop bar. The v0.1.1 closest calls stand: no value
+sits within 0.001 of a bar there.
 
 ## The reading in one sentence
 
 **The controller can help and it cannot create: a lag-1,
-threshold-gated rule tracks the slow stellar-style drive (its
-gap grows with drive strength and with gain on both lattices)
+threshold-gated rule rectifies the low-visibility tail at any
+drive frequency (its gap grows with drive strength and with
+gain on both lattices, and does not collapse at fast drive)
 but cannot track fresh phase noise — and because it acts only
 on the low-visibility tail, it pushes the honeycomb mean
 visibility above the undisturbed design value, while scrambled
 phases stay dark no matter what it does. v0.1.1 adds the
 correction: the exceedance comes from the gating, not the lag
 — removing the lag makes the tracking better and the exceedance
-bigger, on both lattices.**
+bigger, on both lattices. v0.1.2 adds the second correction:
+the controller is a gated sign-rectifier, not a drive tracker
+— the trigger preserves the error sign, so the lagged gap
+survives fast drive and the no-lag advantage grows with neither
+frequency nor noise.**
 
 Two honest notes the pilot forced into the open. First, the
 draft expectation for claim (3) — that the controller never
@@ -179,10 +222,37 @@ half of claim (10) is claim (8) restated against the design
 reference, not an independent measurement, like claim (5)'s
 visibility half in v0.1.0.
 
+v0.1.2 adds two more honest notes, and one correction to the
+package's own reading. First, the tracking picture is wrong:
+the lagged controller does not track the slow drive and lose
+the fast one — its gap is flat or rising with frequency on the
+honeycomb (0.0241 -> 0.0296) and falls by half, then stays flat,
+on the square (0.0428 -> 0.0222), and its absolute ON mean V
+barely moves (honeycomb 0.8986 -> 0.8876, square 0.7059 ->
+0.7143). The no-lag advantage is likewise flat with frequency
+(honeycomb +0.0006, square -0.0006 from period 500 to 12) and
+does not grow with noise on the square (0.0264 -> 0.0163 from
+sigma 0.05 to 0.3). The "tracks the slow drive" phrase in the
+one-sentence reading below is therefore retired: the controller
+is a gated sign-rectifier — the trigger (V below threshold)
+tells it the SIGN of the error, and the correction pushes the
+phase in the V-raising direction whatever its staleness — not a
+drive tracker. Second, cross-period gap comparisons carry a
+phase-coverage confound the pilot forced into the open: a
+400-step run at period 500 covers only 0.8 of a drive cycle,
+so its sampled mean drive is +0.1387 (+0.083 rad at epsilon =
+0.6), which lifts honeycomb OFF and depresses square OFF at
+period 500 relative to the fast periods, where the drive
+averages to ~zero. The square gap's 500 -> 100 fall is mostly
+OFF rising (0.6631 -> 0.6934), not ON falling (0.7059 ->
+0.7112). Claim (14) is barred on the gap at period 12 and on
+ON mean V for that reason, and the next experiment should use
+run lengths covering whole cycles at every period.
+
 ## Run it
 
 ```bash
-make test    # 51 tests, stdlib unittest
+make test    # 61 tests, stdlib unittest
 make run     # full claim table, with the repeat-seed headlines
 ```
 
@@ -191,7 +261,9 @@ Requires Python >= 3.10. Stdlib only — no NumPy, no network.
 ## Files
 
 - `human_quantum_controller/stars.py` — the stellar-style drive
-  (slow multi-mode oscillation, cycles per step, a model).
+  (slow multi-mode oscillation, cycles per step, a model);
+  v0.1.2 adds `modes_for_period` (same amplitude, frequency
+  only) and `max_step_change` (exact per-step drive change).
 - `human_quantum_controller/human.py` — the controller rule
   (threshold, gain, Earth labelling) and the mirror (D/C swap,
   involution, mirror vs opposite).
@@ -199,20 +271,25 @@ Requires Python >= 3.10. Stdlib only — no NumPy, no network.
   loop, the scrambled-phase null, the deterministic
   mirror-vs-correction case; v0.1.1 adds the gain parameter
   kappa, the within-step loop `run_loop_nolag`, and the
-  deterministic correction case at any gain.
+  deterministic correction case at any gain; v0.1.2 adds the
+  `modes` parameter threading the drive frequency through both
+  loops (default: the slow period-500 mode, unchanged).
 - `human_quantum_controller/microtubule.py` — the
   13-protofilament cylinder mapping, copied from
   bee-superposition-microtubule v0.1.2 with attribution.
 - `human_quantum_controller/honeycomb.py`,
   `superposition.py`, `square.py` — the wave machinery, copied
   from bee-superposition-microtubule v0.1.2 with attribution.
-- `human_quantum_controller/lab.py` — the measured claims (1)–(10)
+- `human_quantum_controller/lab.py` — the measured claims (1)–(14)
   and the repeat-seed headlines.
 - `PREREG.md` — the preregistration: claims, bars, pilot seed,
   directions, and the corrected claim (3) ceiling, written
   before the final run; the v0.1.1 addendum preregisters the
   gain sweep and the no-lag variant, including the falsified
-  claim (9).
+  claim (9); the v0.1.2 addendum preregisters the
+  drive-frequency sweep and the phase-noise sweep, including
+  the falsified claims (11) and (13) and the corrected
+  mechanism (14).
 
 ## Honest limits
 
@@ -246,6 +323,12 @@ The stellar drive is a model signal, not stellar data.
   v0.1.1 varies the gain (0.5 / 0.8 / 1.0) and removes the lag
   (within-step correction) to test which part of the rule makes
   the exceedance: the answer is the gating, not the lag.
+  v0.1.2 varies the drive frequency (periods 500 / 100 / 25 /
+  12, same amplitude) and the phase noise (sigma 0.05–0.3) to
+  test whether the lagged controller tracks the drive: the
+  answer is that it does not track it at all — it rectifies the
+  low tail at any frequency, because the trigger preserves the
+  error sign.
 - Earth labelling is labelling only: one step is one
   measurement. No claim is made about human reaction time,
   circadian rhythm, or any physical Earth/star coupling.

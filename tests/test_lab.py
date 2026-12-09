@@ -13,14 +13,16 @@ class TestClaims(unittest.TestCase):
         cls.results = lab.evaluate_all()
         cls.by_id = {r["id"]: r for r in cls.results}
 
-    def test_ten_claims_nine_pass_one_honest_fail(self):
-        # v0.1.1: claims (1)–(8) and (10) pass; claim (9) FAILS —
-        # the strict lag-plus-gating hypothesis is falsified by the
-        # frozen run, exactly as the pilot pointed. The FAIL is the
-        # result, recorded, not hidden.
-        self.assertEqual(len(self.results), 10)
+    def test_fourteen_claims_ten_pass_four_honest_fail(self):
+        # v0.1.2: claims (1)–(8), (10) and (14) pass; claims (9),
+        # (11), (12) and (13) FAIL — (9) the strict lag-plus-gating
+        # hypothesis, (11) the lagged-gap collapse at fast drive,
+        # (12) the no-lag advantage growing at fast drive, (13)
+        # the no-lag advantage growing with sigma. The FAILs are
+        # the results, recorded, not hidden.
+        self.assertEqual(len(self.results), 14)
         for r in self.results:
-            if r["id"] == "(9)":
+            if r["id"] in ("(9)", "(11)", "(12)", "(13)"):
                 self.assertEqual(r["verdict"], "FAIL", msg=r["id"])
             else:
                 self.assertEqual(r["verdict"], "PASS", msg=r["id"])
@@ -60,7 +62,7 @@ class TestClaims(unittest.TestCase):
 
     def test_report_mentions_honest_limits(self):
         text = lab.report(self.results)
-        self.assertIn("9/10 claims pass", text)
+        self.assertIn("10/14 claims pass", text)
         self.assertIn("No claim about consciousness", text)
         self.assertIn("falsified", text)
 

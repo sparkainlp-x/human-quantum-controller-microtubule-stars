@@ -52,6 +52,36 @@ def drive_period_steps(modes=DEFAULT_MODES) -> float:
     return 1.0 / slowest
 
 
+def modes_for_period(period_steps: float):
+    """Single-mode drive with the given period, in steps.
+
+    Same amplitude (1.0) and phase (0.0) as the default mode, so
+    only the frequency changes: the drive keeps the same strength
+    at every period in the sweep. Period 500 is the default mode.
+    """
+    period = float(period_steps)
+    if period <= 0.0:
+        raise ValueError("period must be > 0")
+    return ((1.0, 1.0 / period, 0.0),)
+
+
+def max_step_change(epsilon: float, modes=DEFAULT_MODES) -> float:
+    """Largest change of the drive phase between adjacent steps.
+
+    For one sine mode of frequency f the exact maximum is
+    epsilon * 2 * sin(pi * f): the drive moves by that much, at
+    most, from one measurement to the next. A lag-1 correction
+    built from the previous step's error is stale by up to this
+    much. At epsilon = 0.6 the slow drive (period 500) moves at
+    most 0.0075 rad per step; a period-12 drive moves up to
+    0.31 rad per step — more than the headline noise scale.
+    """
+    total = 0.0
+    for a, f, _ in modes:
+        total += abs(a) * 2.0 * math.sin(math.pi * f)
+    return float(epsilon) * total
+
+
 def describe_drive() -> dict:
     """The drive's facts, in one place, for the report."""
     return {

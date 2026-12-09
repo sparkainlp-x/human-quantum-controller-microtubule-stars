@@ -82,7 +82,7 @@ def design_visibility(paths, lattice=None, tau: float = TAU) -> float:
 def run_loop(paths, seed: int, sigma: float, epsilon: float,
              control: bool, lattice=None, steps: int = STEPS,
              tau: float = TAU, kappa: float = KAPPA,
-             lag: bool = True) -> dict:
+             lag: bool = True, modes=None) -> dict:
     """One run of the measure/act loop. Returns mean V, dwell, actions.
 
     paths: [first path, other path] (axial + helical on the
@@ -94,17 +94,23 @@ def run_loop(paths, seed: int, sigma: float, epsilon: float,
     lag: True runs the lag-1 loop below; False dispatches to the
     separate within-step loop run_loop_nolag (same disturbances,
     correction applied in the step it is measured).
+    modes: drive modes passed to stars.drive_phase; None means the
+    default slow mode (period 500). A single-mode set from
+    stars.modes_for_period changes only the drive frequency, not
+    its amplitude, so a period sweep tests tracking speed alone.
     """
     if not lag:
         return run_loop_nolag(paths, seed, sigma, epsilon, control,
                               lattice=lattice, steps=steps, tau=tau,
-                              kappa=kappa)
+                              kappa=kappa, modes=modes)
     amps = base_amplitudes(paths, seed, lattice=lattice, tau=tau)
     a1, a2 = amps[0], amps[1]
     m1, m2 = abs(a1), abs(a2)
     ph1_0 = math.atan2(a1.imag, a1.real)
     ph2_0 = math.atan2(a2.imag, a2.real)
     design_dphi = ph2_0 - ph1_0
+    if modes is None:
+        modes = st.DEFAULT_MODES
     rng = random.Random(seed * 1000 + 7)
     corr = 0.0
     vs: list[float] = []
@@ -113,7 +119,7 @@ def run_loop(paths, seed: int, sigma: float, epsilon: float,
     for t in range(steps):
         n1 = rng.gauss(0.0, sigma)
         n2 = rng.gauss(0.0, sigma)
-        drive = st.drive_phase(t, epsilon)
+        drive = st.drive_phase(t, epsilon, modes)
         raw1 = ph1_0 + n1
         raw2 = ph2_0 + n2 + drive
         ph1 = raw1
@@ -146,7 +152,8 @@ def run_loop(paths, seed: int, sigma: float, epsilon: float,
 
 def run_loop_nolag(paths, seed: int, sigma: float, epsilon: float,
                    control: bool, lattice=None, steps: int = STEPS,
-                   tau: float = TAU, kappa: float = KAPPA) -> dict:
+                   tau: float = TAU, kappa: float = KAPPA,
+                   modes=None) -> dict:
     """One run of the WITHIN-STEP (no-lag) measure/act loop.
 
     A clearly separate code path from run_loop, not a flag flip
@@ -174,6 +181,8 @@ def run_loop_nolag(paths, seed: int, sigma: float, epsilon: float,
     ph1_0 = math.atan2(a1.imag, a1.real)
     ph2_0 = math.atan2(a2.imag, a2.real)
     design_dphi = ph2_0 - ph1_0
+    if modes is None:
+        modes = st.DEFAULT_MODES
     rng = random.Random(seed * 1000 + 7)
     vs: list[float] = []
     intensities: list[float] = []
@@ -181,7 +190,7 @@ def run_loop_nolag(paths, seed: int, sigma: float, epsilon: float,
     for t in range(steps):
         n1 = rng.gauss(0.0, sigma)
         n2 = rng.gauss(0.0, sigma)
-        drive = st.drive_phase(t, epsilon)
+        drive = st.drive_phase(t, epsilon, modes)
         raw1 = ph1_0 + n1
         raw2 = ph2_0 + n2 + drive
         raw_dphi = raw2 - raw1

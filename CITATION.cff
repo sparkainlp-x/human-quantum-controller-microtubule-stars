@@ -10,7 +10,7 @@ authors:
     given-names: Jean-Francois
     orcid: https://orcid.org/0009-0000-9778-5374
     affiliation: Spark AI NLP
-version: 0.1.1
+version: 0.1.2
 date-released: 2026-12-07
 license: AGPL-3.0-only
 abstract: >-
@@ -30,8 +30,16 @@ abstract: >-
   exceedance above the design value BIGGER, falsifying the
   lag-plus-gating hypothesis as stated — the exceedance comes
   from gating (acting only on the low tail), not from lag.
-  Preregistered claims, measured honestly, including one honest
-  FAIL. No claim about consciousness, Orch OR, coherence in a
+  v0.1.2 adds the drive-frequency sweep (periods 500/100/25/12 at
+  epsilon = 0.6) and the phase-noise sweep (sigma 0.05–0.3): the
+  lagged gap does NOT collapse at fast drive (honeycomb 0.0296,
+  square 0.0222 at period 12), the no-lag advantage does NOT grow
+  with frequency or with noise, falsifying the tracking picture
+  and the stale-noise picture as stated — the corrected mechanism
+  is gating sign-rectification: the trigger preserves the error
+  sign, so the controller rectifies the low tail at any frequency.
+  Preregistered claims, measured honestly, including four honest
+  FAILs in total. No claim about consciousness, Orch OR, coherence in a
   living brain, stars influencing a brain, or a human controlling
   quantum states; the controller is a rule, not a person or a
   brain.

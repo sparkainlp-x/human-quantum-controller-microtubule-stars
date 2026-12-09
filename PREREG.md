@@ -473,3 +473,210 @@ ever been measured; warm coherence is suggestive in vitro only
 XENONnT 2026; Penrose's 2020 Nobel was for black-hole formation,
 not Orch OR. The microtubule link is a geometric mapping analogy;
 honeycomb is bee geometry, not tubulin geometry.
+
+## v0.1.2 addendum — drive-frequency sweep and phase-noise sweep
+
+Written BEFORE the v0.1.2 final run. The v0.1.0 and v0.1.1 text
+above is untouched; claims (1)–(10), their bars and their
+results stand. No new-quantity code has been run on the frozen
+seeds {42, 7, 1234, 2026, 2718} or the repeat seeds
+{43, 8, 1235, 2027, 2719} before this addendum was written; the
+pilot below used seed 99 only.
+
+### Model additions (fixed)
+
+Drive frequency: the drive modes are now a parameter. `run_loop`
+and `run_loop_nolag` take `modes=None` (the default slow mode,
+period 500 — the v0.1.0/v0.1.1 behaviour, unchanged and asserted
+in a test). `stars.modes_for_period(period)` returns the
+single-mode set ((1.0, 1/period, 0.0)): same amplitude (1.0) and
+phase (0.0) as the default mode, so a period sweep changes ONLY
+the drive frequency, never its strength. The sweep grid is
+PERIODS = (500, 100, 25, 12) steps, at the headline drive
+epsilon = 0.6 and gain kappa = 0.8, sigma = 0.1 unless the
+sigma sweep says otherwise.
+
+`stars.max_step_change(epsilon, modes)` is the exact largest
+change of the drive phase between adjacent steps: for one sine
+mode of frequency f it is epsilon * 2 * sin(pi * f). At
+epsilon = 0.6 that is 0.0075 rad/step at period 500, 0.0377 at
+period 100, 0.1504 at period 25, and 0.3106 at period 12. The
+relative-phase noise has standard deviation sqrt(2) * sigma
+(0.1414 at sigma = 0.1, 0.4243 at sigma = 0.3), so the sweep
+spans the crossover where the drive's per-step change goes from
+far below the noise scale (period 500) to above it (period 12).
+Every period in the grid is meaningful: the drive keeps the same
+amplitude, period 12 still spans 33 full cycles inside the
+400-step run, and a lag-1 correction at period 12 is stale by
+1/12 of a drive cycle.
+
+Sigma sweep: SIGMAS = (0.05, 0.1, 0.2, 0.3), at period 500,
+epsilon = 0.6, kappa = 0.8. The quantity of interest is the
+no-lag advantage (gap(no-lag) - gap(lagged)) as a function of
+sigma, on both lattices.
+
+### Analytic derivations (re-derived from the model, no disorder)
+
+Why the collapse prediction is suspect — the sign argument.
+Visibility as a function of the relative-phase error e is
+V(e) = |m1 + m2 * exp(i * (design + e))| / (m1 + m2). Its slope
+at e = 0 is proportional to -sin(design): on the honeycomb
+(design -pi/3) the slope is positive (V rises with e, about
++0.23/rad); on the square (design pi/2) the slope is negative
+(V falls with e). The controller acts exactly when the measured
+V falls below threshold — which, near the design phase, means
+the measured error has the sign that lowers V (negative on the
+honeycomb, positive on the square). The lagged correction then
+shifts the NEXT step's phase by -kappa times that measured
+error: upward on the honeycomb, downward on the square — in
+both cases in the direction that RAISES V. That sign is set by
+the trigger, not by tracking: it survives any amount of
+staleness, as long as the current error stays inside the
+monotone region around the design phase. The lagged controller
+is therefore, to first order, a gated sign-rectifier, not a
+drive tracker: its gap should NOT collapse at fast drive, and
+the no-lag advantage (the value of matching the CURRENT
+magnitude, not just the sign) should NOT grow strongly with
+frequency. The pilot below tests these directions on seed 99;
+the frozen run decides them.
+
+Phase-coverage confound, disclosed before the run. A 400-step
+run at period 500 covers only 0.8 of a drive cycle, starting at
+phase 0, so the sampled drive does NOT average to zero: its mean
+over t = 0..399 is +0.1387 (unit amplitude), i.e. a mean drive
+error of +0.083 rad at epsilon = 0.6, while at period 12 the
+sampled mean is +0.0059 (33 full cycles). That mean error raises
+the honeycomb OFF mean V (positive slope) and lowers the square
+OFF mean V (negative slope) at period 500 relative to the fast
+periods. Cross-period comparisons of the GAP therefore mix
+controller tracking with drive phase coverage, and claim (14)
+is barred on the gap at period 12 and on the lagged ON mean V,
+not on gap differences across periods. A cleaner design (run
+lengths covering whole cycles at every period) is left to the
+next experiment.
+
+### Pilot (seed 99 only)
+
+Pilot seed: 99, as in v0.1.0/v0.1.1. The pilot was used ONLY to
+check directions, on seed 99. Pilot values on seed 99
+(epsilon = 0.6, kappa = 0.8, sigma = 0.1 unless stated):
+
+    Period sweep, honeycomb (OFF mean V; lagged gap; no-lag gap;
+    no-lag minus lagged):
+      period 500: OFF 0.8816; lag +0.0220; nolag +0.0334; diff +0.0114
+      period 100: OFF 0.8653; lag +0.0259; nolag +0.0406; diff +0.0147
+      period  25: OFF 0.8645; lag +0.0273; nolag +0.0409; diff +0.0136
+      period  12: OFF 0.8660; lag +0.0260; nolag +0.0400; diff +0.0140
+    Period sweep, square:
+      period 500: OFF 0.6613; lag +0.0464; nolag +0.0687; diff +0.0223
+      period 100: OFF 0.6913; lag +0.0178; nolag +0.0455; diff +0.0277
+      period  25: OFF 0.6908; lag +0.0208; nolag +0.0461; diff +0.0252
+      period  12: OFF 0.6902; lag +0.0223; nolag +0.0471; diff +0.0247
+    Sigma sweep at period 500, no-lag minus lagged gap:
+      honeycomb: sigma 0.05 +0.0119, 0.1 +0.0114, 0.2 +0.0121,
+        0.3 +0.0167
+      square: sigma 0.05 +0.0261, 0.1 +0.0223, 0.2 +0.0159,
+        0.3 +0.0164
+    Sigma sweep at period 12, no-lag minus lagged gap (extra
+    direction check, not a claim): honeycomb +0.0114, +0.0140,
+      +0.0154, +0.0209; square +0.0281, +0.0247, +0.0167, +0.0160
+      across sigma 0.05, 0.1, 0.2, 0.3 — the same pattern as at
+      period 500, no rescue for the growth hypothesis.
+    Lagged gaps grow with sigma on both lattices (period 500):
+      honeycomb +0.0211, +0.0220, +0.0252, +0.0277;
+      square +0.0398, +0.0464, +0.0610, +0.0725. Both variants
+      gain from a larger low tail to rectify; the DIFFERENCE is
+      what claim (13) tests.
+
+Disclosure: the pilot ALREADY points against the task's primary
+prediction — the lagged gap does NOT collapse at fast drive (on
+the honeycomb it is LARGER at period 12 than at period 500,
+0.0260 vs 0.0220; on the square it falls by half but stays at
++0.0223, flat across periods 100/25/12) — and against the
+secondary prediction (the no-lag advantage does not grow with
+sigma: on the square it SHRINKS, 0.0261 -> 0.0164; on the
+honeycomb it is flat, 0.0119 -> 0.0167 with a dip at sigma 0.1).
+The pilot is one seed; the frozen run below is the
+confirmatory test, and FAILs there are recorded as
+falsifications, not relabelled — the same posture as claim (9)
+in v0.1.1, which was preregistered knowing the pilot pointed to
+failure. The bars below were set from the hypotheses under test
+and the pilot directions with wide margins (every directional
+bar is at most half the pilot value it guards), not tuned to the
+pilot numbers. No frozen-seed or repeat-seed value was printed
+or seen before the bars below were frozen.
+
+### Claims (11)–(14), directions, bars
+
+### (11) Lagged gap collapses at fast drive — FALSIFICATION TEST
+Direction (the prediction under test): the lagged controller
+tracks the slow drive but loses the fast one, so its gap should
+collapse toward zero at period 12 while the drive keeps the
+same amplitude. Bar: |gap_lagged(period 12)| <= 0.005 on BOTH
+lattices — a band around zero, not a sign claim (pilot
++0.0260 honeycomb, +0.0223 square). The pilot already points
+to FAILURE of this claim (see disclosure above); the frozen run
+is the confirmatory test. If it fails, the tracking picture of
+the lagged controller is FALSIFIED as stated, and claim (14)
+states the corrected mechanism. The bar is NOT moved to fit the
+result.
+
+### (12) No-lag gap stays positive; its advantage grows at fast drive
+Direction: the no-lag gap stays positive at every period (it
+corrects the current error whatever the frequency), and the
+no-lag advantage over lagged grows as the period shortens
+(because the lagged correction goes stale faster). Bars, at
+epsilon = 0.6, kappa = 0.8, sigma = 0.1: (a) gap_nolag >= 0.01
+(honeycomb) and >= 0.02 (square) at EVERY period in
+(500, 100, 25, 12) (pilot minima 0.0334 / 0.0455); (b)
+[gap_nolag - gap_lagged](period 12) >=
+[gap_nolag - gap_lagged](period 500) + 0.005 on BOTH lattices
+(pilot differences +0.0026 honeycomb, +0.0024 square — below
+the bar). Both parts must hold; the pilot points to (a)
+passing and (b) failing.
+
+### (13) No-lag advantage grows with phase noise — FALSIFICATION TEST
+Direction (the prediction under test): the no-lag advantage
+over lagged grows with sigma, since stale noise hurts more
+when the noise is larger. Bars, at period 500, epsilon = 0.6,
+kappa = 0.8: the advantage is strictly increasing across sigma
+= 0.05, 0.1, 0.2, 0.3 on BOTH lattices, AND advantage(0.3) -
+advantage(0.05) >= 0.005 on BOTH lattices (pilot honeycomb
++0.0048 with a dip at sigma 0.1; pilot square -0.0097,
+decreasing). The pilot already points to FAILURE of this claim;
+the frozen run is the confirmatory test. If it fails, the
+stale-noise picture of the lag is FALSIFIED as stated: both
+variants gain from a larger low tail, and the lagged one gains
+nearly as much.
+
+### (14) Corrected mechanism — gating sign-rectification, not tracking
+Direction: the lagged controller's gap survives fast drive
+because the trigger preserves the error sign (see the analytic
+sign argument above): it rectifies the low tail at any
+frequency. Bars, at epsilon = 0.6, kappa = 0.8, sigma = 0.1:
+(a) gap_lagged(period 12) >= 0.01 on BOTH lattices (pilot
+0.0260 / 0.0223); (b) lagged ON mean V at period 12 >= lagged
+ON mean V at period 500 - 0.02 on BOTH lattices (pilot honeycomb
+0.8920 vs 0.9036, difference -0.0116; square 0.7125 vs 0.7077,
+difference +0.0048) — the controller's absolute performance
+does not collapse at fast drive. Note: (a) is the negation of
+claim (11)'s band, and the pair (11)/(14) is a designed
+falsification pair like (9)/(10) in v0.1.1: the frozen run
+decides between the tracking picture and the rectification
+picture. The phase-coverage confound above is why (b) is barred
+on ON mean V rather than on the gap difference across periods.
+
+## Robustness to be reported (v0.1.2)
+
+- Distance from each measured value to its nearest bar.
+- Second-seed repeat of the headline comparisons (period sweep
+  gaps, sigma sweep advantages) on seeds
+  {43, 8, 1235, 2027, 2719}: report mean and spread against the
+  frozen-seed run.
+- Sweep-wiring check: the period sweep at period 500, kappa 0.8,
+  lagged, must equal the v0.1.0 point estimate (claim (3) gap at
+  epsilon = 0.6) exactly — asserted in a test; and a run with
+  modes_for_period(500) must equal the default-modes run
+  exactly.
+- Baseline check: the v0.1.1 defaults reproduce the v0.1.1
+  numbers exactly — asserted by the existing tests.
